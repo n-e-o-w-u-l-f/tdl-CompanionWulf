@@ -353,7 +353,7 @@ def run_wizard(args: argparse.Namespace) -> int:
         exported = subprocess.run(build_chat_export_command(tdl, options, chat=str(job.chat_id), topic=job.topic_id, output=export_path))
         if exported.returncode != 0 or not export_path.is_file() or export_path.stat().st_size == 0:
             errors += 1; continue
-        if not args.no_protect_existing:
+        if not args.what_if_download and not args.no_protect_existing:
             try:
                 summary = prepare_existing_files(export_path, destination, comparison=existing_file_comparison_from_args(args), max_filename_length=filename_length_from_args(args))
                 if summary.renamed: print(f"[{number}/{len(jobs)}] Protected existing files: {summary.renamed}")

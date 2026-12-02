@@ -163,9 +163,15 @@ class WizardCollisionOptionTests(unittest.TestCase):
         self.assertTrue(args.no_protect_existing)
 
 
+@unittest.skipIf(os.name == "nt", "POSIX fake executable launcher")
 class WizardCollisionEndToEndTests(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "POSIX fake executable launcher")
     def test_wizard_preserves_different_size_existing_file(self):
+        self.check_existing_file(dry_run=False)
+
+    def test_wizard_dry_run_leaves_conflicting_file_at_original_path(self):
+        self.check_existing_file(dry_run=True)
+
+    def check_existing_file(self, *, dry_run):
         import stat
         import subprocess
         import sys
@@ -188,6 +194,8 @@ elif "chat" in args and "export" in args:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text('{{"messages":[{{"file_name":"song.mp3","file_size":10}}]}}', encoding="utf-8")
 elif "dl" in args:
+    if {dry_run!r}:
+        sys.exit("dry run launched a download")
     directory = pathlib.Path(args[args.index("-d") + 1])
     (directory / "song.mp3").write_bytes(b"0123456789")
 sys.exit(0)
@@ -208,12 +216,21 @@ sys.exit(0)
                     "--no-auto-auth",
                     "--media",
                     "audio",
+                    *(["--dry-run"] if dry_run else []),
                 ],
                 input="all\n",
                 text=True,
                 capture_output=True,
                 env=env,
+                timeout=15,
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertEqual(existing.read_bytes(), b"0123456789")
-            self.assertEqual((output / "News" / "song (1).mp3").read_bytes(), b"old")
+            preserved = output / "News" / "song (1).mp3"
+            if dry_run:
+                self.assertIn("WHAT-IF:", result.stdout)
+                self.assertTrue((existing.parent / "10_chat_tdl-export.json").is_file())
+                self.assertEqual(existing.read_bytes(), b"old")
+                self.assertFalse(preserved.exists())
+            else:
+                self.assertEqual(existing.read_bytes(), b"0123456789")
+                self.assertEqual(preserved.read_bytes(), b"old")
